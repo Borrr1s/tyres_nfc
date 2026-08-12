@@ -1,4 +1,4 @@
-html_app_code = """<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -407,9 +407,7 @@ html_app_code = """<!DOCTYPE html>
     </div>
 
     <script>
-        // ПРИВЯЗКА ПРЯМОЙ ССЫЛКИ И ПИН-КОДА
         const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwlfP01gbVHPzdkQg-K5I1t3ub0MxFloRMu5atit6FocYxnhi7YBGJWGo9hNRXdVgkM1Q/exec';
-        const CORRECT_PIN = '1337';
 
         let enteredPin = '';
 
@@ -424,7 +422,7 @@ html_app_code = """<!DOCTYPE html>
 
         document.getElementById('scriptUrlInput').value = scriptUrl;
 
-        // --- ЛОГИКА ПИН-КОДА ---
+        // --- ЛОГИКА ПИН-КОДА (ПРОВЕРКА НА СЕРВЕРЕ) ---
         function pressPin(digit) {
             if (enteredPin.length < 4) {
                 enteredPin += digit;
@@ -447,27 +445,40 @@ html_app_code = """<!DOCTYPE html>
             display.innerText = '•'.repeat(enteredPin.length) || '••••';
         }
 
-        function checkPin() {
-            if (enteredPin === CORRECT_PIN) {
-                document.getElementById('pinLockScreen').style.display = 'none';
-                sessionStorage.setItem('rx_unlocked', 'true');
-                vibrateOk();
-                syncWithGoogleSheets();
-            } else {
+        async function checkPin() {
+            if (enteredPin.length !== 4) return;
+            const display = document.getElementById('pinDisplay');
+            display.innerText = '⏳...';
+
+            try {
+                const res = await fetch(`${scriptUrl}?action=checkPin&pin=${encodeURIComponent(enteredPin)}`);
+                const data = await res.json();
+
+                if (data.success) {
+                    sessionStorage.setItem('rx_pin', enteredPin);
+                    document.getElementById('pinLockScreen').style.display = 'none';
+                    vibrateOk();
+                    syncWithGoogleSheets();
+                } else {
+                    vibrateError();
+                    alert('🚨 Неверный ПИН-код!');
+                    clearPin();
+                }
+            } catch (err) {
                 vibrateError();
-                alert('🚨 Неверный ПИН-код!');
+                alert('⚠️ Ошибка подключения при проверке ПИН-кода!');
                 clearPin();
             }
         }
 
         function lockApp() {
-            sessionStorage.removeItem('rx_unlocked');
+            sessionStorage.removeItem('rx_pin');
             clearPin();
             document.getElementById('pinLockScreen').style.display = 'flex';
         }
 
-        // Проверка сессии разблокировки
-        if (sessionStorage.getItem('rx_unlocked') === 'true') {
+        // Автозаполнение сохраненного ПИН-кода из сессии
+        if (sessionStorage.getItem('rx_pin')) {
             document.getElementById('pinLockScreen').style.display = 'none';
         }
 
@@ -731,9 +742,12 @@ UID: ${uid}`;
             if (uid) processRegistration(uid.trim());
         }
 
-        // --- GOOGLE SHEETS API INTEGRATION ---
+        // --- GOOGLE SHEETS API INTEGRATION С ПИН-АУТЕНТИФИКАЦИЕЙ ---
         async function sendToGoogleSheets(payload) {
-            if (!scriptUrl) return;
+            const pin = sessionStorage.getItem('rx_pin');
+            if (!scriptUrl || !pin) return;
+
+            payload.pin = pin;
 
             try {
                 await fetch(scriptUrl, {
@@ -748,20 +762,25 @@ UID: ${uid}`;
         }
 
         async function syncWithGoogleSheets() {
-            if (!scriptUrl) return;
+            const pin = sessionStorage.getItem('rx_pin');
+            if (!scriptUrl || !pin) return;
 
             document.getElementById('syncStatus').innerText = '🔄 Синхронизация...';
 
             try {
-                const res = await fetch(scriptUrl + '?action=getData');
+                const res = await fetch(`${scriptUrl}?action=getData&pin=${encodeURIComponent(pin)}`);
                 const data = await res.json();
 
-                if (data.pilots) pilots = data.pilots;
-                if (data.tires) tires = data.tires;
-
-                saveLocal();
-                document.getElementById('syncStatus').className = 'sync-status sync-online';
-                document.getElementById('syncStatus').innerText = '🟢 Подключено к Google Таблице';
+                if (data.success) {
+                    if (data.pilots) pilots = data.pilots;
+                    if (data.tires) tires = data.tires;
+                    saveLocal();
+                    document.getElementById('syncStatus').className = 'sync-status sync-online';
+                    document.getElementById('syncStatus').innerText = '🟢 Подключено к Google Таблице';
+                } else {
+                    document.getElementById('syncStatus').className = 'sync-status sync-offline';
+                    document.getElementById('syncStatus').innerText = '🔒 Неверный ПИН-код';
+                }
             } catch (err) {
                 document.getElementById('syncStatus').className = 'sync-status sync-offline';
                 document.getElementById('syncStatus').innerText = '⚠️ Ошибка подключения к Таблице';
@@ -778,15 +797,9 @@ UID: ${uid}`;
 
         // Запуск
         renderAll();
-        if (sessionStorage.getItem('rx_unlocked') === 'true') {
+        if (sessionStorage.getItem('rx_pin')) {
             syncWithGoogleSheets();
         }
     </script>
 </body>
 </html>
-"""
-
-with open("/mnt/data/index.html", "w", encoding="utf-8") as f:
-    f.write(html_app_code)
-
-print("Updated index.html created.")
