@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+html_app_code = """<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -27,6 +27,61 @@
             margin: 0 auto;
             user-select: none;
         }
+
+        /* PIN LOCK SCREEN */
+        #pinLockScreen {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-color);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 24px;
+        }
+
+        .pin-box {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            width: 100%;
+            max-width: 320px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+
+        .pin-box h2 { font-size: 1.2rem; margin-bottom: 8px; color: var(--accent-blue); }
+        .pin-box p { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px; }
+
+        .pin-display {
+            font-size: 2rem;
+            letter-spacing: 12px;
+            margin-bottom: 20px;
+            font-family: monospace;
+            color: var(--accent-green);
+            min-height: 48px;
+        }
+
+        .pin-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+
+        .pin-btn {
+            padding: 16px;
+            font-size: 1.3rem;
+            font-weight: bold;
+            background: #0f172a;
+            border: 1px solid var(--border-color);
+            color: white;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        .pin-btn:active { background: var(--accent-blue); }
 
         header {
             text-align: center;
@@ -218,10 +273,33 @@
 </head>
 <body>
 
+    <!-- ЭКРАН ВВОДА ПИН-КОДА -->
+    <div id="pinLockScreen">
+        <div class="pin-box">
+            <h2>🔒 Ралликросс ТК</h2>
+            <p>Введите ПИН-код доступа</p>
+            <div id="pinDisplay" class="pin-display">••••</div>
+            <div class="pin-grid">
+                <button class="pin-btn" onclick="pressPin('1')">1</button>
+                <button class="pin-btn" onclick="pressPin('2')">2</button>
+                <button class="pin-btn" onclick="pressPin('3')">3</button>
+                <button class="pin-btn" onclick="pressPin('4')">4</button>
+                <button class="pin-btn" onclick="pressPin('5')">5</button>
+                <button class="pin-btn" onclick="pressPin('6')">6</button>
+                <button class="pin-btn" onclick="pressPin('7')">7</button>
+                <button class="pin-btn" onclick="pressPin('8')">8</button>
+                <button class="pin-btn" onclick="pressPin('9')">9</button>
+                <button class="pin-btn" onclick="clearPin()">C</button>
+                <button class="pin-btn" onclick="pressPin('0')">0</button>
+                <button class="pin-btn" onclick="checkPin()">OK</button>
+            </div>
+        </div>
+    </div>
+
     <header>
         <h1>🏆 Ралликросс ТК: Шины</h1>
         <p>Google Sheets & NFC Синхронизация</p>
-        <div id="syncStatus" class="sync-status sync-offline">⚡ Автономный режим (Без таблицы)</div>
+        <div id="syncStatus" class="sync-status sync-offline">⚡ Загрузка...</div>
     </header>
 
     <div class="nav-tabs">
@@ -316,6 +394,7 @@
                 <button class="btn btn-primary" onclick="saveScriptUrl()" style="margin-top: 8px;">Сохранить и Синхронизировать</button>
             </div>
             <button class="btn btn-secondary" onclick="syncWithGoogleSheets()">🔄 Принудительно обновить данные</button>
+            <button class="btn btn-secondary" onclick="lockApp()" style="margin-top: 8px;">🔒 Заблокировать приложение</button>
         </div>
 
         <div class="card">
@@ -328,10 +407,16 @@
     </div>
 
     <script>
+        // ПРИВЯЗКА ПРЯМОЙ ССЫЛКИ И ПИН-КОДА
+        const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwlfP01gbVHPzdkQg-K5I1t3ub0MxFloRMu5atit6FocYxnhi7YBGJWGo9hNRXdVgkM1Q/exec';
+        const CORRECT_PIN = '1337';
+
+        let enteredPin = '';
+
         // Инициализация локального хранилища
         let pilots = JSON.parse(localStorage.getItem('rx_pilots') || '[]');
         let tires = JSON.parse(localStorage.getItem('rx_tires') || '[]');
-        let scriptUrl = localStorage.getItem('rx_script_url') || '';
+        let scriptUrl = localStorage.getItem('rx_script_url') || DEFAULT_SCRIPT_URL;
         
         let selectedDriver = null;
         let activeCarCheck = null;
@@ -339,6 +424,54 @@
 
         document.getElementById('scriptUrlInput').value = scriptUrl;
 
+        // --- ЛОГИКА ПИН-КОДА ---
+        function pressPin(digit) {
+            if (enteredPin.length < 4) {
+                enteredPin += digit;
+                updatePinDisplay();
+                vibrateScan();
+            }
+            if (enteredPin.length === 4) {
+                setTimeout(checkPin, 150);
+            }
+        }
+
+        function clearPin() {
+            enteredPin = '';
+            updatePinDisplay();
+            vibrateScan();
+        }
+
+        function updatePinDisplay() {
+            const display = document.getElementById('pinDisplay');
+            display.innerText = '•'.repeat(enteredPin.length) || '••••';
+        }
+
+        function checkPin() {
+            if (enteredPin === CORRECT_PIN) {
+                document.getElementById('pinLockScreen').style.display = 'none';
+                sessionStorage.setItem('rx_unlocked', 'true');
+                vibrateOk();
+                syncWithGoogleSheets();
+            } else {
+                vibrateError();
+                alert('🚨 Неверный ПИН-код!');
+                clearPin();
+            }
+        }
+
+        function lockApp() {
+            sessionStorage.removeItem('rx_unlocked');
+            clearPin();
+            document.getElementById('pinLockScreen').style.display = 'flex';
+        }
+
+        // Проверка сессии разблокировки
+        if (sessionStorage.getItem('rx_unlocked') === 'true') {
+            document.getElementById('pinLockScreen').style.display = 'none';
+        }
+
+        // --- ХРАНИЛИЩЕ И СИНХРОНИЗАЦИЯ ---
         function saveLocal() {
             localStorage.setItem('rx_pilots', JSON.stringify(pilots));
             localStorage.setItem('rx_tires', JSON.stringify(tires));
@@ -353,7 +486,7 @@
         }
 
         function saveScriptUrl() {
-            const url = document.getElementById('scriptUrlInput').value.trim();
+            const url = document.getElementById('scriptUrlInput').value.trim() || DEFAULT_SCRIPT_URL;
             localStorage.setItem('rx_script_url', url);
             scriptUrl = url;
             syncWithGoogleSheets();
@@ -615,11 +748,7 @@ UID: ${uid}`;
         }
 
         async function syncWithGoogleSheets() {
-            if (!scriptUrl) {
-                document.getElementById('syncStatus').className = 'sync-status sync-offline';
-                document.getElementById('syncStatus').innerText = '⚡ Автономный режим (Укажите URL в Настройках)';
-                return;
-            }
+            if (!scriptUrl) return;
 
             document.getElementById('syncStatus').innerText = '🔄 Синхронизация...';
 
@@ -633,7 +762,6 @@ UID: ${uid}`;
                 saveLocal();
                 document.getElementById('syncStatus').className = 'sync-status sync-online';
                 document.getElementById('syncStatus').innerText = '🟢 Подключено к Google Таблице';
-                vibrateOk();
             } catch (err) {
                 document.getElementById('syncStatus').className = 'sync-status sync-offline';
                 document.getElementById('syncStatus').innerText = '⚠️ Ошибка подключения к Таблице';
@@ -648,9 +776,17 @@ UID: ${uid}`;
             }
         }
 
-        // Автозапуск при старте
+        // Запуск
         renderAll();
-        if (scriptUrl) syncWithGoogleSheets();
+        if (sessionStorage.getItem('rx_unlocked') === 'true') {
+            syncWithGoogleSheets();
+        }
     </script>
 </body>
 </html>
+"""
+
+with open("/mnt/data/index.html", "w", encoding="utf-8") as f:
+    f.write(html_app_code)
+
+print("Updated index.html created.")
