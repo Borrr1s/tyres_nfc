@@ -28,7 +28,7 @@
             user-select: none;
         }
 
-        /* TOAST NOTIFICATION (Вместо системных alert) */
+        /* TOAST NOTIFICATION */
         .toast {
             position: fixed;
             bottom: 24px;
@@ -114,15 +114,35 @@
         }
 
         header h1 { font-size: 1.2rem; color: var(--accent-blue); text-transform: uppercase; letter-spacing: 1px; }
-        header p { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; }
+
+        .header-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 10px;
+            gap: 10px;
+        }
+
+        .date-picker-wrap {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--card-bg);
+            padding: 6px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .date-picker-wrap label { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; margin: 0; }
+        .date-picker-wrap input { background: transparent; border: none; color: white; font-weight: bold; font-size: 0.85rem; padding: 0; width: 100%; }
 
         .sync-status {
-            display: inline-block;
-            padding: 4px 10px;
-            border-radius: 12px;
+            padding: 6px 10px;
+            border-radius: 8px;
             font-size: 0.75rem;
             font-weight: bold;
-            margin-top: 6px;
+            white-space: nowrap;
         }
         .sync-online { background: rgba(16, 185, 129, 0.2); color: var(--accent-green); border: 1px solid var(--accent-green); }
         .sync-offline { background: rgba(245, 158, 11, 0.2); color: var(--accent-yellow); border: 1px solid var(--accent-yellow); }
@@ -288,7 +308,6 @@
 </head>
 <body>
 
-    <!-- ВСПЛЫВАЮЩИЕ УВЕДОМЛЕНИЯ ВМЕСТО ALERT -->
     <div id="toast" class="toast"></div>
 
     <!-- ЭКРАН ВВОДА ПИН-КОДА -->
@@ -316,8 +335,13 @@
 
     <header>
         <h1>🏆 Ралликросс ТК: Шины</h1>
-        <p>Маркировка & Предстарт</p>
-        <div id="syncStatus" class="sync-status sync-offline">⚡ Загрузка...</div>
+        <div class="header-controls">
+            <div class="date-picker-wrap">
+                <label>📅 День:</label>
+                <input type="date" id="selectedDate" onchange="onDateChanged()">
+            </div>
+            <div id="syncStatus" class="sync-status sync-offline">⚡ Загрузка...</div>
+        </div>
     </header>
 
     <!-- ВКЛАДКИ -->
@@ -339,7 +363,8 @@
             </div>
 
             <div id="driverInfo" style="margin-bottom: 12px; font-size: 0.85rem; color: var(--text-muted); display: none;">
-                Зарегистрировано шин: <strong id="registeredCount" style="color: var(--accent-green)">0</strong> / <span id="maxLimit">6</span>
+                Авто: <strong id="driverCarModel" style="color: white;">-</strong> | 
+                Записано шин: <strong id="registeredCount" style="color: var(--accent-green)">0</strong> / <span id="maxLimit">6</span>
             </div>
 
             <div class="scan-box" id="regScanBox">
@@ -352,7 +377,7 @@
         </div>
 
         <div class="card">
-            <h2>Зарегистрированные колеса</h2>
+            <h2>Зарегистрированные колеса (за выбранную дату)</h2>
             <ul class="log-list" id="tiresList">
                 <li style="padding: 10px; color: var(--text-muted);">Записи отсутствуют</li>
             </ul>
@@ -394,6 +419,22 @@
                     <input type="text" id="newPilotClass" placeholder="Например: Супер-1600" required>
                 </div>
                 <div class="form-group">
+                    <label>Марка / Модель авто:</label>
+                    <input type="text" id="newPilotCarModel" list="carModelsList" placeholder="Например: Lada Kalina / VW Polo" required>
+                    <datalist id="carModelsList">
+                        <option value="Lada Kalina">
+                        <option value="Lada Granta">
+                        <option value="VW Polo">
+                        <option value="Peugeot 208">
+                        <option value="Renault Twingo">
+                        <option value="Ford Fiesta">
+                        <option value="Subaru Impreza">
+                        <option value="Mitsubishi Lancer Evo">
+                        <option value="Citroen DS3">
+                        <option value="Skoda Fabia">
+                    </datalist>
+                </div>
+                <div class="form-group">
                     <label>Лимит шин на этап:</label>
                     <input type="number" id="newPilotLimit" value="6" min="1" max="20" required>
                 </div>
@@ -410,14 +451,16 @@
     </div>
 
     <script>
-        // ВШИТАЯ ССЫЛКА НА GOOGLE APPS SCRIPT
         const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwlfP01gbVHPzdkQg-K5I1t3ub0MxFloRMu5atit6FocYxnhi7YBGJWGo9hNRXdVgkM1Q/exec';
 
         let enteredPin = '';
-        let scanActive = false; // Флаг активности однократного сканирования
-        let currentMode = null;  // 'reg' или 'check'
+        let scanActive = false;
+        let currentMode = null;
 
-        // Хранилище
+        // Установка сегодня по умолчанию в инпут даты YYYY-MM-DD
+        const todayIso = new Date().toISOString().split('T')[0];
+        document.getElementById('selectedDate').value = todayIso;
+
         let pilots = JSON.parse(localStorage.getItem('rx_pilots') || '[]');
         let tires = JSON.parse(localStorage.getItem('rx_tires') || '[]');
         
@@ -425,7 +468,17 @@
         let activeCarCheck = null;
         let ndefReader = null;
 
-        // --- ТОАСТ УВЕДОМЛЕНИЯ ВМЕСТО ALERT ---
+        function getFormattedDate() {
+            const val = document.getElementById('selectedDate').value;
+            if (!val) return new Date().toLocaleDateString('ru-RU');
+            const [y, m, d] = val.split('-');
+            return `${d}.${m}.${y}`;
+        }
+
+        function onDateChanged() {
+            syncWithGoogleSheets();
+        }
+
         function showToast(message, isError = false) {
             const toast = document.getElementById('toast');
             toast.innerText = message;
@@ -434,7 +487,7 @@
             setTimeout(() => { toast.style.display = 'none'; }, 3000);
         }
 
-        // --- ЛОГИКА ПИН-КОДА ---
+        // --- PIN CODE ---
         function pressPin(digit) {
             if (enteredPin.length < 4) {
                 enteredPin += digit;
@@ -478,7 +531,7 @@
                 }
             } catch (err) {
                 vibrateError();
-                showToast('⚠️ Ошибка соединения с сервером!', true);
+                showToast('⚠️ Ошибка соединения!', true);
                 clearPin();
             }
         }
@@ -487,7 +540,6 @@
             document.getElementById('pinLockScreen').style.display = 'none';
         }
 
-        // --- УПРАВЛЕНИЕ ДАННЫМИ ---
         function saveLocal() {
             localStorage.setItem('rx_pilots', JSON.stringify(pilots));
             localStorage.setItem('rx_tires', JSON.stringify(tires));
@@ -495,24 +547,24 @@
         }
 
         function switchTab(tab) {
-            resetScannerState(); // Сброс сканера при переключении вкладок
+            resetScannerState();
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
             document.getElementById('tab-' + tab).classList.add('active');
             event.target.classList.add('active');
         }
 
-        // --- ВИБРАЦИЯ (Без звуков!) ---
         function vibrateOk() { if ('vibrate' in navigator) navigator.vibrate([100, 50, 100]); }
         function vibrateError() { if ('vibrate' in navigator) navigator.vibrate([400, 100, 400]); }
         function vibrateScan() { if ('vibrate' in navigator) navigator.vibrate([80]); }
 
-        // --- ДОБАВЛЕНИЕ ПИЛОТА ---
+        // --- ДОБАВЛЕНИЕ ПИЛОТА С МАРКОЙ АВТО ---
         function addNewPilot(e) {
             e.preventDefault();
             const number = parseInt(document.getElementById('newPilotNumber').value);
             const name = document.getElementById('newPilotName').value.trim();
             const className = document.getElementById('newPilotClass').value.trim();
+            const carModel = document.getElementById('newPilotCarModel').value.trim();
             const limit = parseInt(document.getElementById('newPilotLimit').value);
 
             if (pilots.some(p => p.number == number)) {
@@ -521,17 +573,18 @@
                 return;
             }
 
-            const newPilot = { number, name, className, limit };
+            const newPilot = { number, name, className, carModel, limit };
             pilots.push(newPilot);
             saveLocal();
 
-            sendToGoogleSheets({ action: 'addPilot', pilot: newPilot });
+            sendToGoogleSheets({ action: 'addPilot', pilot: newPilot, date: getFormattedDate() });
 
             document.getElementById('newPilotNumber').value = '';
             document.getElementById('newPilotName').value = '';
             document.getElementById('newPilotClass').value = '';
+            document.getElementById('newPilotCarModel').value = '';
             vibrateOk();
-            showToast(`✅ Пилот #${number} ${name} добавлен!`);
+            showToast(`✅ Пилот #${number} ${name} (${carModel}) добавлен!`);
         }
 
         function renderAll() {
@@ -549,7 +602,7 @@
                 return;
             }
             select.innerHTML = '<option value="">-- Выберите пилота --</option>' + 
-                pilots.map(p => `<option value="${p.number}">№${p.number} - ${p.name} (${p.className})</option>`).join('');
+                pilots.map(p => `<option value="${p.number}">№${p.number} - ${p.name} (${p.carModel || p.className})</option>`).join('');
         }
 
         function renderGridNumbers() {
@@ -573,7 +626,7 @@
                 <li class="log-item">
                     <div>
                         <strong>№${p.number} ${p.name}</strong><br>
-                        <small style="color: var(--text-muted);">${p.className}</small>
+                        <small style="color: var(--text-muted);">${p.carModel ? p.carModel + ' | ' : ''}${p.className}</small>
                     </div>
                     <span class="badge badge-driver">Лимит: ${p.limit} шт.</span>
                 </li>
@@ -583,14 +636,14 @@
         function renderTiresList() {
             const list = document.getElementById('tiresList');
             if (tires.length === 0) {
-                list.innerHTML = '<li style="padding: 10px; color: var(--text-muted);">Записи отсутствуют</li>';
+                list.innerHTML = '<li style="padding: 10px; color: var(--text-muted);">Записи отсутствуют за этот день</li>';
                 return;
             }
             list.innerHTML = tires.map(t => `
                 <li class="log-item">
                     <div>
                         <strong>Авто №${t.carNumber}</strong> (${t.driverName})<br>
-                        <small style="color: var(--text-muted); font-family: monospace;">${t.uid}</small>
+                        <small style="color: var(--text-muted); font-family: monospace;">${t.carModel ? t.carModel + ' | ' : ''}${t.uid}</small>
                     </div>
                     <span class="badge badge-driver">${t.registeredAt}</span>
                 </li>
@@ -608,13 +661,14 @@
             selectedDriver = pilots.find(p => p.number == val);
             if (selectedDriver) {
                 const count = tires.filter(t => t.carNumber == val).length;
+                document.getElementById('driverCarModel').innerText = selectedDriver.carModel || selectedDriver.className;
                 document.getElementById('registeredCount').innerText = count;
                 document.getElementById('maxLimit').innerText = selectedDriver.limit;
                 document.getElementById('driverInfo').style.display = 'block';
             }
         }
 
-        // --- ЛОГИКА ОДНОКРАТНОГО СКАНИРОВАНИЯ И СБРОСА СКАНЕРА ---
+        // --- NFC SCANNER ---
         function resetScannerState() {
             scanActive = false;
             currentMode = null;
@@ -694,6 +748,7 @@
                 uid: uid,
                 carNumber: selectedDriver.number,
                 driverName: selectedDriver.name,
+                carModel: selectedDriver.carModel || "",
                 registeredAt: new Date().toLocaleTimeString()
             };
 
@@ -704,7 +759,7 @@
             vibrateOk();
             showToast(`✅ Колесо для №${selectedDriver.number} успешно записано!`);
 
-            sendToGoogleSheets({ action: 'registerTire', tire: newTire });
+            sendToGoogleSheets({ action: 'registerTire', tire: newTire, date: getFormattedDate() });
         }
 
         function selectCarNumber(num, el) {
@@ -734,7 +789,7 @@
                 vibrateError();
             } else if (tire.carNumber == activeCarCheck) {
                 badge.className = 'status-badge status-ok';
-                badge.innerText = `✅ ОК! Колесо №${tire.carNumber}\n(${tire.driverName})`;
+                badge.innerText = `✅ ОК! Колесо №${tire.carNumber}\n(${tire.driverName} - ${tire.carModel || ''})`;
                 vibrateOk();
             } else {
                 badge.className = 'status-badge status-error';
@@ -753,7 +808,7 @@
             if (uid) processRegistration(uid.trim());
         }
 
-        // --- GOOGLE SHEETS API INTEGRATION ---
+        // --- GOOGLE SHEETS API ---
         async function sendToGoogleSheets(payload) {
             const pin = sessionStorage.getItem('rx_pin');
             if (!SCRIPT_URL || !pin) return;
@@ -779,7 +834,8 @@
             document.getElementById('syncStatus').innerText = '🔄 Синхронизация...';
 
             try {
-                const res = await fetch(`${SCRIPT_URL}?action=getData&pin=${encodeURIComponent(pin)}`);
+                const dateStr = getFormattedDate();
+                const res = await fetch(`${SCRIPT_URL}?action=getData&pin=${encodeURIComponent(pin)}&date=${encodeURIComponent(dateStr)}`);
                 const data = await res.json();
 
                 if (data.success) {
@@ -787,7 +843,7 @@
                     if (data.tires) tires = data.tires;
                     saveLocal();
                     document.getElementById('syncStatus').className = 'sync-status sync-online';
-                    document.getElementById('syncStatus').innerText = '🟢 Подключено к Google Таблице';
+                    document.getElementById('syncStatus').innerText = '🟢 Таблица за ' + dateStr;
                 } else {
                     document.getElementById('syncStatus').className = 'sync-status sync-offline';
                     document.getElementById('syncStatus').innerText = '🔒 Ошибка авторизации';
