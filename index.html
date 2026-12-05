@@ -28,7 +28,28 @@
             user-select: none;
         }
 
-        /* PIN LOCK SCREEN */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1e293b;
+            color: #ffffff;
+            padding: 14px 20px;
+            border-radius: 12px;
+            border: 2px solid var(--border-color);
+            font-size: 0.9rem;
+            font-weight: bold;
+            z-index: 10000;
+            display: none;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+            text-align: center;
+            max-width: 90%;
+            white-space: pre-line;
+        }
+        .toast.toast-error { border-color: var(--accent-red); background: #450a0a; color: #fca5a5; }
+        .toast.toast-success { border-color: var(--accent-green); background: #064e3b; color: #6ee7b7; }
+
         #pinLockScreen {
             position: fixed;
             top: 0; left: 0; right: 0; bottom: 0;
@@ -91,15 +112,35 @@
         }
 
         header h1 { font-size: 1.2rem; color: var(--accent-blue); text-transform: uppercase; letter-spacing: 1px; }
-        header p { font-size: 0.8rem; color: var(--text-muted); margin-top: 4px; }
+
+        .header-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 10px;
+            gap: 10px;
+        }
+
+        .date-picker-wrap {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--card-bg);
+            padding: 6px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .date-picker-wrap label { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; margin: 0; }
+        .date-picker-wrap input { background: transparent; border: none; color: white; font-weight: bold; font-size: 0.85rem; padding: 0; width: 100%; }
 
         .sync-status {
-            display: inline-block;
-            padding: 4px 10px;
-            border-radius: 12px;
+            padding: 6px 10px;
+            border-radius: 8px;
             font-size: 0.75rem;
             font-weight: bold;
-            margin-top: 6px;
+            white-space: nowrap;
         }
         .sync-online { background: rgba(16, 185, 129, 0.2); color: var(--accent-green); border: 1px solid var(--accent-green); }
         .sync-offline { background: rgba(245, 158, 11, 0.2); color: var(--accent-yellow); border: 1px solid var(--accent-yellow); }
@@ -112,13 +153,13 @@
 
         .tab-btn {
             flex: 1;
-            padding: 10px 4px;
+            padding: 12px 4px;
             background: var(--card-bg);
             border: 1px solid var(--border-color);
             color: var(--text-muted);
             border-radius: 8px;
             font-weight: bold;
-            font-size: 0.8rem;
+            font-size: 0.85rem;
             cursor: pointer;
             text-align: center;
         }
@@ -214,7 +255,7 @@
 
         .log-list {
             list-style: none;
-            max-height: 250px;
+            max-height: 220px;
             overflow-y: auto;
         }
 
@@ -261,19 +302,12 @@
             background: var(--accent-blue);
             border-color: var(--accent-blue);
         }
-
-        .setting-group {
-            background: rgba(255,255,255,0.03);
-            border: 1px solid var(--border-color);
-            padding: 10px;
-            border-radius: 8px;
-            margin-bottom: 10px;
-        }
     </style>
 </head>
 <body>
 
-    <!-- ЭКРАН ВВОДА ПИН-КОДА -->
+    <div id="toast" class="toast"></div>
+
     <div id="pinLockScreen">
         <div class="pin-box">
             <h2>🔒 Ралликросс ТК</h2>
@@ -298,15 +332,19 @@
 
     <header>
         <h1>🏆 Ралликросс ТК: Шины</h1>
-        <p>Google Sheets & NFC Синхронизация</p>
-        <div id="syncStatus" class="sync-status sync-offline">⚡ Загрузка...</div>
+        <div class="header-controls">
+            <div class="date-picker-wrap">
+                <label>📅 День:</label>
+                <input type="date" id="selectedDate" onchange="onDateChanged()">
+            </div>
+            <div id="syncStatus" class="sync-status sync-offline">⚡ Загрузка...</div>
+        </div>
     </header>
 
     <div class="nav-tabs">
         <button class="tab-btn active" onclick="switchTab('reg')">📝 Запись</button>
         <button class="tab-btn" onclick="switchTab('check')">🔍 Предстарт</button>
         <button class="tab-btn" onclick="switchTab('pilots')">🏎 Пилоты</button>
-        <button class="tab-btn" onclick="switchTab('settings')">⚙ Настройки</button>
     </div>
 
     <!-- ТАБ 1: РЕГИСТРАЦИЯ ШИНЫ -->
@@ -321,16 +359,24 @@
             </div>
 
             <div id="driverInfo" style="margin-bottom: 12px; font-size: 0.85rem; color: var(--text-muted); display: none;">
-                Зарегистрировано шин: <strong id="registeredCount" style="color: var(--accent-green)">0</strong> / <span id="maxLimit">6</span>
+                Авто: <strong id="driverCarModel" style="color: white;">-</strong> | 
+                Записано шин: <strong id="registeredCount" style="color: var(--accent-green)">0</strong> / <span id="maxLimit">6</span>
             </div>
 
             <div class="scan-box" id="regScanBox">
-                <p id="regScanPrompt">📱 Нажмите "Старт сканера" и поднесите метку к телефону</p>
+                <p id="regScanPrompt">📱 Нажмите "Старт сканера" и поднесите метку</p>
                 <p id="lastScannedUid" style="font-family: monospace; font-size: 0.9rem; color: var(--accent-yellow); margin-top: 8px;"></p>
             </div>
 
             <button class="btn btn-primary" id="btnStartReg" onclick="startNfcScan('reg')">▶ Включить NFC Сканер</button>
             <button class="btn btn-secondary" onclick="manualRegister()">✏ Ввести UID вручную</button>
+        </div>
+
+        <div class="card">
+            <h2>Зарегистрированные колеса (за выбранный день)</h2>
+            <ul class="log-list" id="tiresList">
+                <li style="padding: 10px; color: var(--text-muted);">Записи отсутствуют</li>
+            </ul>
         </div>
     </div>
 
@@ -369,6 +415,22 @@
                     <input type="text" id="newPilotClass" placeholder="Например: Супер-1600" required>
                 </div>
                 <div class="form-group">
+                    <label>Марка / Модель авто:</label>
+                    <input type="text" id="newPilotCarModel" list="carModelsList" placeholder="Например: Lada Kalina / VW Polo" required>
+                    <datalist id="carModelsList">
+                        <option value="Lada Kalina">
+                        <option value="Lada Granta">
+                        <option value="VW Polo">
+                        <option value="Peugeot 208">
+                        <option value="Renault Twingo">
+                        <option value="Ford Fiesta">
+                        <option value="Subaru Impreza">
+                        <option value="Mitsubishi Lancer Evo">
+                        <option value="Citroen DS3">
+                        <option value="Skoda Fabia">
+                    </datalist>
+                </div>
+                <div class="form-group">
                     <label>Лимит шин на этап:</label>
                     <input type="number" id="newPilotLimit" value="6" min="1" max="20" required>
                 </div>
@@ -384,45 +446,43 @@
         </div>
     </div>
 
-    <!-- ТАБ 4: НАСТРОЙКИ И СИНХРОНИЗАЦИЯ -->
-    <div id="tab-settings" class="tab-content">
-        <div class="card">
-            <h2>Подключение к Google Таблице</h2>
-            <div class="setting-group">
-                <label>URL скрипта Google Apps Script Web App:</label>
-                <input type="text" id="scriptUrlInput" placeholder="https://script.google.com/macros/s/.../exec">
-                <button class="btn btn-primary" onclick="saveScriptUrl()" style="margin-top: 8px;">Сохранить и Синхронизировать</button>
-            </div>
-            <button class="btn btn-secondary" onclick="syncWithGoogleSheets()">🔄 Принудительно обновить данные</button>
-            <button class="btn btn-secondary" onclick="lockApp()" style="margin-top: 8px;">🔒 Заблокировать приложение</button>
-        </div>
-
-        <div class="card">
-            <h2>База колес и данные</h2>
-            <ul class="log-list" id="tiresList">
-                <li style="padding: 10px; color: var(--text-muted);">Записи отсутствуют</li>
-            </ul>
-            <button class="btn btn-danger" onclick="clearLocalData()" style="margin-top: 12px;">🗑 Сбросить локальную базу</button>
-        </div>
-    </div>
-
     <script>
-        const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwlfP01gbVHPzdkQg-K5I1t3ub0MxFloRMu5atit6FocYxnhi7YBGJWGo9hNRXdVgkM1Q/exec';
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwlfP01gbVHPzdkQg-K5I1t3ub0MxFloRMu5atit6FocYxnhi7YBGJWGo9hNRXdVgkM1Q/exec';
 
         let enteredPin = '';
+        let scanActive = false;
+        let currentMode = null;
 
-        // Инициализация локального хранилища
+        // По умолчанию ISO YYYY-MM-DD
+        document.getElementById('selectedDate').value = new Date().toISOString().split('T')[0];
+
         let pilots = JSON.parse(localStorage.getItem('rx_pilots') || '[]');
         let tires = JSON.parse(localStorage.getItem('rx_tires') || '[]');
-        let scriptUrl = localStorage.getItem('rx_script_url') || DEFAULT_SCRIPT_URL;
         
         let selectedDriver = null;
         let activeCarCheck = null;
-        let ndef = null;
+        let ndefReader = null;
 
-        document.getElementById('scriptUrlInput').value = scriptUrl;
+        function getFormattedDate() {
+            const val = document.getElementById('selectedDate').value;
+            if (!val) return new Date().toLocaleDateString('ru-RU');
+            const [y, m, d] = val.split('-');
+            return `${d}.${m}.${y}`;
+        }
 
-        // --- ЛОГИКА ПИН-КОДА (ПРОВЕРКА НА СЕРВЕРЕ) ---
+        function onDateChanged() {
+            syncWithGoogleSheets();
+        }
+
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.innerText = message;
+            toast.className = 'toast ' + (isError ? 'toast-error' : 'toast-success');
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, 3000);
+        }
+
+        // --- PIN LOCK ---
         function pressPin(digit) {
             if (enteredPin.length < 4) {
                 enteredPin += digit;
@@ -451,7 +511,7 @@
             display.innerText = '⏳...';
 
             try {
-                const res = await fetch(`${scriptUrl}?action=checkPin&pin=${encodeURIComponent(enteredPin)}`);
+                const res = await fetch(`${SCRIPT_URL}?action=checkPin&pin=${encodeURIComponent(enteredPin)}`);
                 const data = await res.json();
 
                 if (data.success) {
@@ -461,28 +521,20 @@
                     syncWithGoogleSheets();
                 } else {
                     vibrateError();
-                    alert('🚨 Неверный ПИН-код!');
+                    showToast('🚨 Неверный ПИН-код!', true);
                     clearPin();
                 }
             } catch (err) {
                 vibrateError();
-                alert('⚠️ Ошибка подключения при проверке ПИН-кода!');
+                showToast('⚠️ Ошибка соединения с сервером!', true);
                 clearPin();
             }
         }
 
-        function lockApp() {
-            sessionStorage.removeItem('rx_pin');
-            clearPin();
-            document.getElementById('pinLockScreen').style.display = 'flex';
-        }
-
-        // Автозаполнение сохраненного ПИН-кода из сессии
         if (sessionStorage.getItem('rx_pin')) {
             document.getElementById('pinLockScreen').style.display = 'none';
         }
 
-        // --- ХРАНИЛИЩЕ И СИНХРОНИЗАЦИЯ ---
         function saveLocal() {
             localStorage.setItem('rx_pilots', JSON.stringify(pilots));
             localStorage.setItem('rx_tires', JSON.stringify(tires));
@@ -490,58 +542,51 @@
         }
 
         function switchTab(tab) {
+            resetScannerState();
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
             document.getElementById('tab-' + tab).classList.add('active');
             event.target.classList.add('active');
         }
 
-        function saveScriptUrl() {
-            const url = document.getElementById('scriptUrlInput').value.trim() || DEFAULT_SCRIPT_URL;
-            localStorage.setItem('rx_script_url', url);
-            scriptUrl = url;
-            syncWithGoogleSheets();
-        }
+        function vibrateOk() { if ('vibrate' in navigator) navigator.vibrate([100, 50, 100]); }
+        function vibrateError() { if ('vibrate' in navigator) navigator.vibrate([400, 100, 400]); }
+        function vibrateScan() { if ('vibrate' in navigator) navigator.vibrate([80]); }
 
-        // --- ВИБРАЦИЯ (Без звуков!) ---
-        function vibrateOk() {
-            if ('vibrate' in navigator) navigator.vibrate([100, 50, 100]);
-        }
-
-        function vibrateError() {
-            if ('vibrate' in navigator) navigator.vibrate([400, 100, 400]);
-        }
-
-        function vibrateScan() {
-            if ('vibrate' in navigator) navigator.vibrate([80]);
-        }
-
-        // --- УПРАВЛЕНИЕ ПИЛОТАМИ ---
-        function addNewPilot(e) {
+        // --- ДОБАВЛЕНИЕ ПИЛОТА ---
+        async function addNewPilot(e) {
             e.preventDefault();
             const number = parseInt(document.getElementById('newPilotNumber').value);
             const name = document.getElementById('newPilotName').value.trim();
             const className = document.getElementById('newPilotClass').value.trim();
+            const carModel = document.getElementById('newPilotCarModel').value.trim();
             const limit = parseInt(document.getElementById('newPilotLimit').value);
 
             if (pilots.some(p => p.number == number)) {
-                alert(`⚠️ Пилот с номером #${number} уже существует!`);
+                showToast(`⚠️ Пилот #${number} уже есть в списке!`, true);
                 vibrateError();
                 return;
             }
 
-            const newPilot = { number, name, className, limit };
-            pilots.push(newPilot);
-            saveLocal();
+            const newPilot = { number, name, className, carModel, limit };
+            
+            showToast("⏳ Сохранение в Google Таблицу...");
+            const ok = await sendToGoogleSheets({ action: 'addPilot', pilot: newPilot, date: getFormattedDate() });
 
-            // Отправка в Google Sheets
-            sendToGoogleSheets({ action: 'addPilot', pilot: newPilot });
+            if (ok) {
+                pilots.push(newPilot);
+                saveLocal();
 
-            document.getElementById('newPilotNumber').value = '';
-            document.getElementById('newPilotName').value = '';
-            document.getElementById('newPilotClass').value = '';
-            vibrateOk();
-            alert(`✅ Пилот #${number} ${name} успешно добавлен!`);
+                document.getElementById('newPilotNumber').value = '';
+                document.getElementById('newPilotName').value = '';
+                document.getElementById('newPilotClass').value = '';
+                document.getElementById('newPilotCarModel').value = '';
+                vibrateOk();
+                showToast(`✅ Пилот #${number} ${name} записан!`);
+            } else {
+                vibrateError();
+                showToast("⚠️ Ошибка записи пилота в Таблицу!", true);
+            }
         }
 
         function renderAll() {
@@ -555,17 +600,17 @@
         function renderDriverSelect() {
             const select = document.getElementById('regDriverSelect');
             if (pilots.length === 0) {
-                select.innerHTML = '<option value="">-- Добавьте пилотов во вкладке "Пилоты" --</option>';
+                select.innerHTML = '<option value="">-- Сначала добавьте пилотов --</option>';
                 return;
             }
             select.innerHTML = '<option value="">-- Выберите пилота --</option>' + 
-                pilots.map(p => `<option value="${p.number}">№${p.number} - ${p.name} (${p.className})</option>`).join('');
+                pilots.map(p => `<option value="${p.number}">№${p.number} - ${p.name} (${p.carModel || p.className})</option>`).join('');
         }
 
         function renderGridNumbers() {
             const grid = document.getElementById('gridNumbers');
             if (pilots.length === 0) {
-                grid.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem; grid-column: span 4; text-align: center;">Нет добавленных пилотов</div>';
+                grid.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem; grid-column: span 4; text-align: center;">Нет пилотов</div>';
                 return;
             }
             grid.innerHTML = pilots.map(p => `
@@ -583,7 +628,7 @@
                 <li class="log-item">
                     <div>
                         <strong>№${p.number} ${p.name}</strong><br>
-                        <small style="color: var(--text-muted);">${p.className}</small>
+                        <small style="color: var(--text-muted);">${p.carModel ? p.carModel + ' | ' : ''}${p.className}</small>
                     </div>
                     <span class="badge badge-driver">Лимит: ${p.limit} шт.</span>
                 </li>
@@ -593,14 +638,14 @@
         function renderTiresList() {
             const list = document.getElementById('tiresList');
             if (tires.length === 0) {
-                list.innerHTML = '<li style="padding: 10px; color: var(--text-muted);">Записи отсутствуют</li>';
+                list.innerHTML = '<li style="padding: 10px; color: var(--text-muted);">Записи отсутствуют за этот день</li>';
                 return;
             }
             list.innerHTML = tires.map(t => `
                 <li class="log-item">
                     <div>
                         <strong>Авто №${t.carNumber}</strong> (${t.driverName})<br>
-                        <small style="color: var(--text-muted); font-family: monospace;">${t.uid}</small>
+                        <small style="color: var(--text-muted); font-family: monospace;">${t.carModel ? t.carModel + ' | ' : ''}${t.uid}</small>
                     </div>
                     <span class="badge badge-driver">${t.registeredAt}</span>
                 </li>
@@ -618,65 +663,85 @@
             selectedDriver = pilots.find(p => p.number == val);
             if (selectedDriver) {
                 const count = tires.filter(t => t.carNumber == val).length;
+                document.getElementById('driverCarModel').innerText = selectedDriver.carModel || selectedDriver.className;
                 document.getElementById('registeredCount').innerText = count;
                 document.getElementById('maxLimit').innerText = selectedDriver.limit;
                 document.getElementById('driverInfo').style.display = 'block';
             }
         }
 
-        // --- NFC СКАНИРОВАНИЕ ---
+        // --- NFC SCANNER ---
+        function resetScannerState() {
+            scanActive = false;
+            currentMode = null;
+            document.getElementById('regScanBox').classList.remove('active');
+            document.getElementById('checkScanBox').classList.remove('active');
+            document.getElementById('regScanPrompt').innerText = '📱 Нажмите "Старт сканера" и поднесите метку';
+        }
+
         async function startNfcScan(mode) {
+            if (mode === 'reg' && !selectedDriver) {
+                showToast('⚠️ Сначала выберите пилота из списка!', true);
+                vibrateError();
+                return;
+            }
+
             if (!('NDEFReader' in window)) {
-                alert('Web NFC не поддерживается браузером. Используйте Chrome на Android по HTTPS!');
+                showToast('⚠️ Web NFC не поддерживается браузером! Используйте Chrome на Android.', true);
                 vibrateError();
                 return;
             }
 
             try {
-                ndef = new NDEFReader();
-                await ndef.scan();
-                
-                const boxId = mode === 'reg' ? 'regScanBox' : 'checkScanBox';
-                document.getElementById(boxId).classList.add('active');
-                
-                if (mode === 'reg') {
-                    document.getElementById('regScanPrompt').innerText = '📡 Сканер активен! Поднесите метку...';
+                if (!ndefReader) {
+                    ndefReader = new NDEFReader();
+                    await ndefReader.scan();
+
+                    ndefReader.onreading = event => {
+                        if (!scanActive) return;
+
+                        const uid = event.serialNumber;
+                        vibrateScan();
+
+                        scanActive = false;
+
+                        if (currentMode === 'reg') {
+                            processRegistration(uid);
+                        } else if (currentMode === 'check') {
+                            processCheck(uid);
+                        }
+
+                        resetScannerState();
+                    };
                 }
 
-                ndef.onreading = event => {
-                    const uid = event.serialNumber;
-                    vibrateScan();
+                scanActive = true;
+                currentMode = mode;
 
-                    if (mode === 'reg') {
-                        processRegistration(uid);
-                    } else if (mode === 'check') {
-                        processCheck(uid);
-                    }
-                };
+                const boxId = mode === 'reg' ? 'regScanBox' : 'checkScanBox';
+                document.getElementById(boxId).classList.add('active');
+                if (mode === 'reg') {
+                    document.getElementById('regScanPrompt').innerText = '📡 Сканер готов! Поднесите метку...';
+                }
 
             } catch (error) {
-                alert('Ошибка включения NFC: ' + error);
+                showToast('Ошибка включения NFC: ' + error, true);
                 vibrateError();
+                resetScannerState();
             }
         }
 
-        function processRegistration(uid) {
-            if (!selectedDriver) {
-                alert('Сначала выберите пилота!');
-                vibrateError();
-                return;
-            }
-
+        async function processRegistration(uid) {
             const existing = tires.find(t => t.uid === uid);
             if (existing) {
-                alert(`⚠️ ОШИБКА: Метка уже за №${existing.carNumber} (${existing.driverName})!`);
+                showToast(`⚠️ ОШИБКА: Метка уже записана за №${existing.carNumber} (${existing.driverName})!`, true);
                 vibrateError();
                 return;
             }
 
             const count = tires.filter(t => t.carNumber == selectedDriver.number).length;
             if (count >= selectedDriver.limit) {
-                alert(`⚠️ ПРЕВЫШЕН ЛИМИТ: У №${selectedDriver.number} уже ${count} из ${selectedDriver.limit} шин!`);
+                showToast(`⚠️ ПРЕВЫШЕН ЛИМИТ: У №${selectedDriver.number} уже ${count} из ${selectedDriver.limit} шин!`, true);
                 vibrateError();
                 return;
             }
@@ -685,24 +750,33 @@
                 uid: uid,
                 carNumber: selectedDriver.number,
                 driverName: selectedDriver.name,
+                carModel: selectedDriver.carModel || "",
                 registeredAt: new Date().toLocaleTimeString()
             };
 
-            tires.push(newTire);
-            saveLocal();
-            updateDriverInfo();
-            document.getElementById('lastScannedUid').innerText = 'Зарегистрировано: ' + uid;
-            vibrateOk();
+            showToast("⏳ Запись шины в Google Таблицу...");
+            
+            // Ждем прямого подтверждения создания листа и записи от Google Apps Script
+            const ok = await sendToGoogleSheets({ action: 'registerTire', tire: newTire, date: getFormattedDate() });
 
-            // Синхронизация с Google Sheets
-            sendToGoogleSheets({ action: 'registerTire', tire: newTire });
+            if (ok) {
+                tires.push(newTire);
+                saveLocal();
+                updateDriverInfo();
+                document.getElementById('lastScannedUid').innerText = 'Записано: ' + uid;
+                vibrateOk();
+                showToast(`✅ Колесо для №${selectedDriver.number} успешно записано!`);
+            } else {
+                vibrateError();
+                showToast("⚠️ Ошибка записи колеса в Таблицу!", true);
+            }
         }
 
         function selectCarNumber(num, el) {
             document.querySelectorAll('.num-btn').forEach(b => b.classList.remove('selected'));
             if (el) el.classList.add('selected');
             activeCarCheck = num;
-            document.getElementById('checkScanPrompt').innerText = `📡 Поднесите телефон к колесам Авто №${num}...`;
+            document.getElementById('checkScanPrompt').innerText = `📡 Ожидание NFC сканирования для Авто №${num}...`;
             startNfcScan('check');
         }
 
@@ -721,54 +795,61 @@
 
             if (!tire) {
                 badge.className = 'status-badge status-error';
-                badge.innerText = `❌ НЕИЗВЕСТНОЕ КОЛЕСО!
-UID: ${uid}`;
+                badge.innerText = `❌ НЕИЗВЕСТНОЕ КОЛЕСО!\nUID: ${uid}`;
                 vibrateError();
             } else if (tire.carNumber == activeCarCheck) {
                 badge.className = 'status-badge status-ok';
-                badge.innerText = `✅ ОК! Колесо №${tire.carNumber}
-(${tire.driverName})`;
+                badge.innerText = `✅ ОК! Колесо №${tire.carNumber}\n(${tire.driverName} - ${tire.carModel || ''})`;
                 vibrateOk();
             } else {
                 badge.className = 'status-badge status-error';
-                badge.innerText = `🚨 ЧУЖОЕ КОЛЕСО!
-Принадлежит Авто №${tire.carNumber}`;
+                badge.innerText = `🚨 ЧУЖОЕ КОЛЕСО!\nПринадлежит Авто №${tire.carNumber}`;
                 vibrateError();
             }
         }
 
         function manualRegister() {
+            if (!selectedDriver) {
+                showToast('⚠️ Сначала выберите пилота!', true);
+                vibrateError();
+                return;
+            }
             const uid = prompt('Введите UID NFC метки (например: 04:A2:B3:C4):');
             if (uid) processRegistration(uid.trim());
         }
 
-        // --- GOOGLE SHEETS API INTEGRATION С ПИН-АУТЕНТИФИКАЦИЕЙ ---
+        // --- GOOGLE SHEETS API (С ПОДДЕРЖКОЙ ВОЗВРАТА СТАТУСА) ---
         async function sendToGoogleSheets(payload) {
             const pin = sessionStorage.getItem('rx_pin');
-            if (!scriptUrl || !pin) return;
+            if (!SCRIPT_URL || !pin) return false;
 
             payload.pin = pin;
 
             try {
-                await fetch(scriptUrl, {
+                // Использование text/plain позволяет обходить CORS блокировки с JSON payload
+                const res = await fetch(SCRIPT_URL, {
                     method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify(payload)
                 });
+                
+                const data = await res.json();
+                return data.success === true;
             } catch (err) {
                 console.error('Ошибка отправки в Google Таблицу:', err);
+                return false;
             }
         }
 
         async function syncWithGoogleSheets() {
             const pin = sessionStorage.getItem('rx_pin');
-            if (!scriptUrl || !pin) return;
+            if (!SCRIPT_URL || !pin) return;
 
             document.getElementById('syncStatus').innerText = '🔄 Синхронизация...';
 
             try {
-                const res = await fetch(`${scriptUrl}?action=getData&pin=${encodeURIComponent(pin)}`);
+                const dateStr = getFormattedDate();
+                const res = await fetch(`${SCRIPT_URL}?action=getData&pin=${encodeURIComponent(pin)}&date=${encodeURIComponent(dateStr)}`);
                 const data = await res.json();
 
                 if (data.success) {
@@ -776,22 +857,14 @@ UID: ${uid}`;
                     if (data.tires) tires = data.tires;
                     saveLocal();
                     document.getElementById('syncStatus').className = 'sync-status sync-online';
-                    document.getElementById('syncStatus').innerText = '🟢 Подключено к Google Таблице';
+                    document.getElementById('syncStatus').innerText = '🟢 Таблица за ' + dateStr;
                 } else {
                     document.getElementById('syncStatus').className = 'sync-status sync-offline';
-                    document.getElementById('syncStatus').innerText = '🔒 Неверный ПИН-код';
+                    document.getElementById('syncStatus').innerText = '🔒 Ошибка авторизации';
                 }
             } catch (err) {
                 document.getElementById('syncStatus').className = 'sync-status sync-offline';
-                document.getElementById('syncStatus').innerText = '⚠️ Ошибка подключения к Таблице';
-            }
-        }
-
-        function clearLocalData() {
-            if (confirm('Очистить локальные данные о шинах и пилотах?')) {
-                pilots = [];
-                tires = [];
-                saveLocal();
+                document.getElementById('syncStatus').innerText = '⚠️ Автономный режим';
             }
         }
 
